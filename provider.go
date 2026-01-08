@@ -64,23 +64,27 @@ func (p *Provider) DeleteRecords(ctx context.Context, zone string, recs []libdns
 	}
 
 	for _, rec := range recs {
-		// zone parameter is not used, volcRecord will automatically extract root domain from record name
-		vr := volcRecord(rec, "", zid)
+		recRR := rec.RR()
+		// Use zone parameter to help volcRecord extract root domain correctly
+		// When zone is provided, use it; otherwise volcRecord will extract from record name
+		vr := volcRecord(rec, zone, zid)
 		if vr.RecordID == "" {
-			// Extract full domain name from record name as PQDN
-			recRR := rec.RR()
-			pqdn := recRR.Name
-			if !strings.Contains(pqdn, ".") {
-				// If record name is not a full domain name, try to build from root domain
-				rootDomain := extractRootDomain(recRR.Name)
-				if vr.Host == "@" || vr.Host == "" {
-					pqdn = rootDomain
+			// Get root domain for queryDomainRecord
+			// Priority: use zone parameter > extract from record name > use DomainName from vr
+			rootDomain := strings.Trim(zone, ".")
+			if rootDomain == "" {
+				// If zone is empty, try to extract from record name
+				if strings.Contains(recRR.Name, ".") {
+					rootDomain = extractRootDomain(recRR.Name)
 				} else {
-					pqdn = vr.Host + "." + rootDomain
+					// If record name is relative and zone is empty, use DomainName from vr
+					rootDomain = vr.DomainName
 				}
 			}
-			// Use full domain name as zone parameter (queryDomainRecord needs it to build PQDN)
-			r0, err := p.queryDomainRecord(ctx, vr.Host, pqdn, vr.DomainType, vr.Value)
+
+			// queryDomainRecord will build PQDN internally: host + "." + rootDomain
+			// Pass rootDomain as zoneName parameter
+			r0, err := p.queryDomainRecord(ctx, vr.Host, rootDomain, vr.DomainType, vr.Value)
 			if err != nil {
 				errs.JoinRecord(rec, err)
 				continue
@@ -136,23 +140,26 @@ func (p *Provider) SetRecords(ctx context.Context, zone string, recs []libdns.Re
 	}
 
 	for _, rec := range recs {
-		// zone parameter is not used, volcRecord will automatically extract root domain from record name
-		vr := volcRecord(rec, "", zid)
+		recRR := rec.RR()
+		// Use zone parameter to help volcRecord extract root domain correctly
+		// When zone is provided, use it; otherwise volcRecord will extract from record name
+		vr := volcRecord(rec, zone, zid)
 		if vr.RecordID == "" {
-			// Extract full domain name from record name as PQDN
-			recRR := rec.RR()
-			pqdn := recRR.Name
-			if !strings.Contains(pqdn, ".") {
-				// If record name is not a full domain name, try to build from root domain
-				rootDomain := extractRootDomain(recRR.Name)
-				if vr.Host == "@" || vr.Host == "" {
-					pqdn = rootDomain
+			// Get root domain for queryDomainRecord
+			// Priority: use zone parameter > extract from record name > use DomainName from vr
+			rootDomain := strings.Trim(zone, ".")
+			if rootDomain == "" {
+				// If zone is empty, try to extract from record name
+				if strings.Contains(recRR.Name, ".") {
+					rootDomain = extractRootDomain(recRR.Name)
 				} else {
-					pqdn = vr.Host + "." + rootDomain
+					// If record name is relative and zone is empty, use DomainName from vr
+					rootDomain = vr.DomainName
 				}
 			}
-			// Use full domain name as zone parameter (queryDomainRecord needs it to build PQDN)
-			r0, err := p.queryDomainRecord(ctx, vr.Host, pqdn, vr.DomainType, vr.Value)
+			// queryDomainRecord will build PQDN internally: host + "." + rootDomain
+			// Pass rootDomain as zoneName parameter
+			r0, err := p.queryDomainRecord(ctx, vr.Host, rootDomain, vr.DomainType, vr.Value)
 			if err != nil {
 				vr.RecordID, err = p.addDomainRecord(ctx, vr)
 				if err != nil {
